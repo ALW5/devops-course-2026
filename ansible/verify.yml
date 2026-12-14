@@ -1,0 +1,33 @@
+---
+- name: Verify deployed configuration
+  hosts: vm
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Read effective SSH configuration
+      ansible.builtin.command: /usr/sbin/sshd -T
+      changed_when: false
+      register: effective
+    - name: Verify SSH policy
+      ansible.builtin.assert:
+        that:
+          - "'passwordauthentication no' in effective.stdout_lines"
+          - "'permitrootlogin no' in effective.stdout_lines"
+    - name: Read container facts
+      community.docker.docker_container_info:
+        name: "{{ app_container_name }}"
+      register: info
+    - name: Verify running container
+      ansible.builtin.assert:
+        that:
+          - info.exists
+          - info.container.State.Running
+    - name: Check direct health
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ app_host_port }}/health"
+      register: health
+    - name: Verify response
+      ansible.builtin.assert:
+        that:
+          - health.status == 200
+          - health.json.status == "ok"
